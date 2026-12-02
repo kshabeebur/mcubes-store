@@ -509,8 +509,8 @@ export default function McubesApp() {
   }
 
   if (view === 'receipt' && latestOrder) {
-    const upiUrl = settings.upi_id
-      ? `upi://pay?pa=${encodeURIComponent(settings.upi_id)}&pn=MCUBES%20PERFUMES&am=${latestOrder.total_amount}&cu=INR&tn=${encodeURIComponent(latestOrder.order_code)}`
+    const upiParams = settings.upi_id
+      ? `pa=${encodeURIComponent(settings.upi_id)}&pn=MCUBES%20PERFUMES&am=${latestOrder.total_amount}&cu=INR&tn=${encodeURIComponent(latestOrder.order_code)}`
       : '';
 
     return (
@@ -527,20 +527,45 @@ export default function McubesApp() {
               Step 1: Pay ₹{latestOrder.total_amount}
             </p>
 
-            {upiUrl && (
-              <a
-                href={upiUrl}
-                onClick={() => setUpiLaunched(true)}
-                className="mb-4 w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 py-3.5 text-xs font-bold uppercase tracking-widest text-amber-400 shadow-md hover:bg-zinc-800 transition"
-              >
-                <Smartphone className="w-4 h-4" /> Pay ₹{latestOrder.total_amount} via UPI App
-              </a>
+            {upiParams && (
+              <div className="mb-4 space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <a
+                    href={`tez://upi/pay?${upiParams}`}
+                    onClick={() => setUpiLaunched(true)}
+                    className="flex items-center justify-center rounded-xl bg-zinc-950 py-3 text-xs font-bold text-amber-400 hover:bg-zinc-800 transition"
+                  >
+                    GPay
+                  </a>
+                  <a
+                    href={`phonepe://pay?${upiParams}`}
+                    onClick={() => setUpiLaunched(true)}
+                    className="flex items-center justify-center rounded-xl bg-zinc-950 py-3 text-xs font-bold text-amber-400 hover:bg-zinc-800 transition"
+                  >
+                    PhonePe
+                  </a>
+                  <a
+                    href={`paytmmp://pay?${upiParams}`}
+                    onClick={() => setUpiLaunched(true)}
+                    className="flex items-center justify-center rounded-xl bg-zinc-950 py-3 text-xs font-bold text-amber-400 hover:bg-zinc-800 transition"
+                  >
+                    Paytm
+                  </a>
+                </div>
+                <a
+                  href={`upi://pay?${upiParams}`}
+                  onClick={() => setUpiLaunched(true)}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-zinc-100 py-2.5 text-[11px] font-bold uppercase tracking-wider text-zinc-800 hover:bg-zinc-200 transition"
+                >
+                  <Smartphone className="w-3.5 h-3.5" /> Other UPI Apps
+                </a>
+              </div>
             )}
 
             {settings.qr_code_url ? (
               <img src={settings.qr_code_url} alt="Payment QR Code" className="w-48 h-48 mx-auto object-contain" />
             ) : (
-              !upiUrl && (
+              !upiParams && (
                 <div className="w-48 h-48 mx-auto border-2 border-dashed border-zinc-300 rounded-xl flex items-center justify-center text-xs text-zinc-500 p-4">
                   Admin has not uploaded the UPI QR code yet.
                 </div>
