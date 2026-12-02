@@ -16,6 +16,7 @@ import {
   ArrowRight,
   LogOut,
   Sparkles,
+  Smartphone,
 } from 'lucide-react';
 
 type Product = {
@@ -47,6 +48,7 @@ type Order = {
 type StoreSettings = {
   logo_url: string | null;
   qr_code_url: string | null;
+  upi_id: string;
   whatsapp_number: string;
   payment_note: string;
 };
@@ -57,6 +59,7 @@ export default function McubesApp() {
   const [settings, setSettings] = useState<StoreSettings>({
     logo_url: null,
     qr_code_url: null,
+    upi_id: '',
     whatsapp_number: '919087330715',
     payment_note: 'Please share the payment receipt screenshot once payment is made.',
   });
@@ -68,6 +71,7 @@ export default function McubesApp() {
   const [address, setAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [latestOrder, setLatestOrder] = useState<Order | null>(null);
+  const [upiLaunched, setUpiLaunched] = useState(false);
 
   const [adminPassInput, setAdminPassInput] = useState('');
   const [adminTab, setAdminTab] = useState<'orders' | 'catalog' | 'settings'>('orders');
@@ -88,7 +92,15 @@ export default function McubesApp() {
     if (prodData) setProducts(prodData);
 
     const { data: setData } = await supabase.from('store_settings').select('*').eq('id', 1).single();
-    if (setData) setSettings(setData);
+    if (setData) {
+      setSettings({
+        logo_url: setData.logo_url || null,
+        qr_code_url: setData.qr_code_url || null,
+        upi_id: setData.upi_id || '',
+        whatsapp_number: setData.whatsapp_number || '919087330715',
+        payment_note: setData.payment_note || 'Please share the payment receipt screenshot once payment is made.',
+      });
+    }
   }
 
   async function fetchOrders() {
@@ -156,6 +168,7 @@ export default function McubesApp() {
     }
 
     setLatestOrder(data);
+    setUpiLaunched(false);
     setCart([]);
     setCartOpen(false);
     setView('receipt');
@@ -170,7 +183,7 @@ export default function McubesApp() {
       `Phone: ${order.phone}\n` +
       `Address: ${order.address}\n\n` +
       `*Items:*\n${itemLines}\n\n` +
-      `*Total Payable: ₹${order.total_amount}*\n` +
+      `*Total Paid: ₹${order.total_amount}*\n` +
       `_(Attaching my UPI payment receipt screenshot below)_`;
 
     const cleanNum = settings.whatsapp_number.replace(/\D/g, '');
@@ -496,6 +509,10 @@ export default function McubesApp() {
   }
 
   if (view === 'receipt' && latestOrder) {
+    const upiUrl = settings.upi_id
+      ? `upi://pay?pa=${encodeURIComponent(settings.upi_id)}&pn=MCUBES%20PERFUMES&am=${latestOrder.total_amount}&cu=INR&tn=${encodeURIComponent(latestOrder.order_code)}`
+      : '';
+
     return (
       <div className="min-h-screen bg-zinc-950 px-5 py-10 flex items-center justify-center">
         <div className="w-full max-w-md rounded-3xl border border-amber-500/30 bg-zinc-900 p-7 text-center shadow-2xl">
@@ -506,26 +523,46 @@ export default function McubesApp() {
           </p>
 
           <div className="my-6 rounded-2xl bg-white p-5 text-zinc-950">
-            <p className="text-xs font-bold uppercase tracking-widest text-zinc-500 mb-2">
-              Scan & Pay ₹{latestOrder.total_amount}
+            <p className="text-xs font-bold uppercase tracking-widest text-zinc-500 mb-3">
+              Step 1: Pay ₹{latestOrder.total_amount}
             </p>
-            {settings.qr_code_url ? (
-              <img src={settings.qr_code_url} alt="Payment QR Code" className="w-52 h-52 mx-auto object-contain" />
-            ) : (
-              <div className="w-52 h-52 mx-auto border-2 border-dashed border-zinc-300 rounded-xl flex items-center justify-center text-xs text-zinc-500 p-4">
-                Admin has not uploaded the UPI QR code yet.
-              </div>
+
+            {upiUrl && (
+              <a
+                href={upiUrl}
+                onClick={() => setUpiLaunched(true)}
+                className="mb-4 w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 py-3.5 text-xs font-bold uppercase tracking-widest text-amber-400 shadow-md hover:bg-zinc-800 transition"
+              >
+                <Smartphone className="w-4 h-4" /> Pay ₹{latestOrder.total_amount} via UPI App
+              </a>
             )}
+
+            {settings.qr_code_url ? (
+              <img src={settings.qr_code_url} alt="Payment QR Code" className="w-48 h-48 mx-auto object-contain" />
+            ) : (
+              !upiUrl && (
+                <div className="w-48 h-48 mx-auto border-2 border-dashed border-zinc-300 rounded-xl flex items-center justify-center text-xs text-zinc-500 p-4">
+                  Admin has not uploaded the UPI QR code yet.
+                </div>
+              )
+            )}
+
             <p className="mt-3 text-xs font-semibold text-amber-800 bg-amber-100 rounded-lg p-2.5">
               Note: {settings.payment_note}
             </p>
           </div>
 
+          {upiLaunched && (
+            <p className="mb-2 text-xs font-semibold text-emerald-400 animate-pulse">
+              Payment done? Tap below to send your receipt screenshot on WhatsApp ↓
+            </p>
+          )}
+
           <button
             onClick={() => openWhatsAppPaymentReceipt(latestOrder)}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-4 text-sm font-bold text-zinc-950 hover:bg-emerald-400 transition"
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-4 text-sm font-bold text-zinc-950 hover:bg-emerald-400 transition shadow-lg"
           >
-            <Send className="w-4 h-4" /> Share Payment Receipt on WhatsApp
+            <Send className="w-4 h-4" /> Step 2: Share Receipt on WhatsApp
           </button>
 
           <button
@@ -818,6 +855,18 @@ export default function McubesApp() {
                   }}
                 />
               </label>
+            </div>
+
+            <div>
+              <label className="block text-xs uppercase tracking-wider text-zinc-400 mb-1">
+                Merchant UPI ID (For One-Tap UPI App Payment)
+              </label>
+              <input
+                value={settings.upi_id}
+                onChange={(e) => setSettings({ ...settings, upi_id: e.target.value })}
+                placeholder="e.g., mcubes@okbizaxis"
+                className="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-sm"
+              />
             </div>
 
             <div>
