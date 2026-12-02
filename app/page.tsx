@@ -17,6 +17,7 @@ import {
   LogOut,
   Sparkles,
   Smartphone,
+  Calendar,
 } from 'lucide-react';
 
 type Product = {
@@ -76,6 +77,7 @@ export default function McubesApp() {
   const [adminPassInput, setAdminPassInput] = useState('');
   const [adminTab, setAdminTab] = useState<'orders' | 'catalog' | 'settings'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderDateFilter, setOrderDateFilter] = useState('');
   const [trackingInputs, setTrackingInputs] = useState<Record<string, { courier: string; code: string }>>({});
 
   const [newProd, setNewProd] = useState({ name: '', tagline: '', description: '', price: '' });
@@ -106,6 +108,16 @@ export default function McubesApp() {
   async function fetchOrders() {
     const { data } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
     if (data) setOrders(data);
+  }
+
+  async function handleDeleteOrder(order: Order) {
+    if (!window.confirm(`Delete order ${order.order_code} (${order.customer_name})?`)) return;
+    const { error } = await supabase.from('orders').delete().eq('id', order.id);
+    if (error) {
+      alert('Could not delete order: ' + error.message);
+      return;
+    }
+    setOrders((prev) => prev.filter((o) => o.id !== order.id));
   }
 
   async function uploadAsset(file: File, folder: string): Promise<string | null> {
@@ -267,6 +279,13 @@ export default function McubesApp() {
 
     window.open(`https://wa.me/${formattedPhone}?text=${encodeURIComponent(msg)}`, '_blank');
   }
+
+  const filteredOrders = orderDateFilter
+    ? orders.filter((ord) => {
+        const localDate = new Date(ord.created_at).toLocaleDateString('en-CA');
+        return localDate === orderDateFilter;
+      })
+    : orders;
 
   if (view === 'landing') {
     return (
@@ -657,7 +676,7 @@ export default function McubesApp() {
         </button>
       </header>
 
-      <div className="max-w-5xl mx-auto px-5 pt-6 flex gap-2 border-b border-zinc-800 pb-4">
+      <div className="max-w-5xl mx-auto px-5 pt-6 flex gap-2 border-b border-zinc-800 pb-4 overflow-x-auto">
         {(['orders', 'catalog', 'settings'] as const).map((tab) => (
           <button
             key={tab}
@@ -665,7 +684,7 @@ export default function McubesApp() {
               setAdminTab(tab);
               if (tab === 'orders') fetchOrders();
             }}
-            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition ${
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider whitespace-nowrap transition ${
               adminTab === tab ? 'bg-amber-400 text-black' : 'bg-zinc-900 text-zinc-400 hover:text-white'
             }`}
           >
@@ -677,20 +696,62 @@ export default function McubesApp() {
       <main className="max-w-5xl mx-auto px-5 pt-6">
         {adminTab === 'orders' && (
           <div className="space-y-4">
-            {orders.length === 0 && <p className="text-zinc-500 text-sm">No orders received yet.</p>}
-            {orders.map((ord) => (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4">
+              <div className="flex items-center gap-2 text-xs text-amber-300 font-semibold uppercase tracking-wider">
+                <Calendar className="w-4 h-4" />
+                <span>Filter by Date</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={orderDateFilter}
+                  onChange={(e) => setOrderDateFilter(e.target.value)}
+                  className="rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-amber-400"
+                />
+                {orderDateFilter && (
+                  <button
+                    onClick={() => setOrderDateFilter('')}
+                    className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-zinc-700"
+                  >
+                    Show All ({orders.length})
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredOrders.length === 0 && (
+              <p className="text-zinc-500 text-sm">
+                {orderDateFilter ? `No orders found for ${orderDateFilter}.` : 'No orders received yet.'}
+              </p>
+            )}
+
+            {filteredOrders.map((ord) => (
               <div key={ord.id} className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 space-y-3">
                 <div className="flex flex-wrap justify-between gap-2">
                   <div>
-                    <span className="font-mono text-xs text-amber-400">{ord.order_code}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs text-amber-400">{ord.order_code}</span>
+                      <span className="text-[11px] text-zinc-500">
+                        • {new Date(ord.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                      </span>
+                    </div>
                     <h3 className="font-bold text-lg">{ord.customer_name} • {ord.phone}</h3>
                     <p className="text-xs text-zinc-400">{ord.address}</p>
                   </div>
-                  <div className="text-right">
-                    <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs text-amber-300">
-                      {ord.status}
-                    </span>
-                    <p className="font-bold text-lg text-amber-400 mt-1">₹{ord.total_amount}</p>
+                  <div className="flex items-start gap-3">
+                    <div className="text-right">
+                      <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs text-amber-300">
+                        {ord.status}
+                      </span>
+                      <p className="font-bold text-lg text-amber-400 mt-1">₹{ord.total_amount}</p>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteOrder(ord)}
+                      title="Delete Order"
+                      className="rounded-lg border border-zinc-800 bg-zinc-950 p-2 text-zinc-400 hover:border-red-500/40 hover:text-red-400 transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
