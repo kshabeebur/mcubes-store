@@ -57,7 +57,7 @@ export default function McubesApp() {
   const [settings, setSettings] = useState<StoreSettings>({
     logo_url: null,
     qr_code_url: null,
-    whatsapp_number: '919876543210',
+    whatsapp_number: '919087330715',
     payment_note: 'Please share the payment receipt screenshot once payment is made.',
   });
 
@@ -75,7 +75,9 @@ export default function McubesApp() {
   const [trackingInputs, setTrackingInputs] = useState<Record<string, { courier: string; code: string }>>({});
 
   const [newProd, setNewProd] = useState({ name: '', tagline: '', description: '', price: '' });
+  const [newProdFile, setNewProdFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   useEffect(() => {
     fetchStoreData();
@@ -178,22 +180,38 @@ export default function McubesApp() {
   async function handleAddProduct(e: React.FormEvent) {
     e.preventDefault();
     if (!newProd.name || !newProd.price) return;
+
+    let imageUrl: string | null = null;
+    if (newProdFile) {
+      imageUrl = await uploadAsset(newProdFile, 'products');
+    }
+
     const { error } = await supabase.from('products').insert({
       name: newProd.name.toUpperCase(),
       tagline: newProd.tagline,
       description: newProd.description,
       price: Number(newProd.price),
+      image_url: imageUrl,
     });
-    if (!error) {
-      setNewProd({ name: '', tagline: '', description: '', price: '' });
-      fetchStoreData();
+
+    if (error) {
+      alert('Could not add perfume: ' + error.message);
+      return;
     }
+
+    setNewProd({ name: '', tagline: '', description: '', price: '' });
+    setNewProdFile(null);
+    fetchStoreData();
   }
 
   async function handleProductImageUpload(productId: string, file: File) {
     const url = await uploadAsset(file, 'products');
     if (url) {
-      await supabase.from('products').update({ image_url: url }).eq('id', productId);
+      const { error } = await supabase.from('products').update({ image_url: url }).eq('id', productId);
+      if (error) {
+        alert('Could not update photo: ' + error.message);
+        return;
+      }
       fetchStoreData();
     }
   }
@@ -201,7 +219,13 @@ export default function McubesApp() {
   async function handleSaveSettings(updates: Partial<StoreSettings>) {
     const updated = { ...settings, ...updates };
     setSettings(updated);
-    await supabase.from('store_settings').update(updates).eq('id', 1);
+    const { error } = await supabase.from('store_settings').upsert({ id: 1, ...updated });
+    if (error) {
+      alert('Could not save settings: ' + error.message);
+      return;
+    }
+    setSettingsSaved(true);
+    setTimeout(() => setSettingsSaved(false), 3000);
   }
 
   async function sendTrackingToCustomer(order: Order) {
@@ -230,6 +254,7 @@ export default function McubesApp() {
 
     window.open(`https://wa.me/${formattedPhone}?text=${encodeURIComponent(msg)}`, '_blank');
   }
+
   if (view === 'landing') {
     return (
       <div className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-zinc-950 px-6 text-center">
@@ -258,7 +283,7 @@ export default function McubesApp() {
             <img
               src={settings.logo_url}
               alt="MCUBES Logo"
-              className="w-44 h-44 md:w-56 md:h-56 object-contain mb-8 drop-shadow-[0_0_35px_rgba(212,175,55,0.35)]"
+              className="w-48 h-48 md:w-60 md:h-60 object-contain mb-8 drop-shadow-[0_0_35px_rgba(212,175,55,0.35)]"
             />
           ) : (
             <div className="mb-8 flex flex-col items-center">
@@ -469,6 +494,7 @@ export default function McubesApp() {
       </div>
     );
   }
+
   if (view === 'receipt' && latestOrder) {
     return (
       <div className="min-h-screen bg-zinc-950 px-5 py-10 flex items-center justify-center">
@@ -680,9 +706,25 @@ export default function McubesApp() {
                 onChange={(e) => setNewProd({ ...newProd, description: e.target.value })}
                 className="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2 text-sm"
               />
-              <button type="submit" className="rounded-lg bg-amber-400 px-5 py-2.5 text-xs font-bold uppercase text-black">
-                Add Perfume
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 cursor-pointer rounded-lg bg-zinc-800 px-4 py-2.5 text-xs text-amber-300 hover:bg-zinc-700">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{newProdFile ? newProdFile.name : 'Select Bottle Photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setNewProdFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                <button
+                  disabled={uploading}
+                  type="submit"
+                  className="rounded-lg bg-amber-400 px-5 py-2.5 text-xs font-bold uppercase text-black"
+                >
+                  {uploading ? 'Uploading...' : 'Add Perfume'}
+                </button>
+              </div>
             </form>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -728,6 +770,13 @@ export default function McubesApp() {
           <div className="max-w-xl space-y-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
             <div>
               <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400 mb-2">Brand Logo (First Page)</h3>
+              {settings.logo_url && (
+                <img
+                  src={settings.logo_url}
+                  alt="Logo Preview"
+                  className="w-24 h-24 object-contain rounded-xl bg-zinc-950 border border-zinc-800 p-2 mb-3"
+                />
+              )}
               <label className="inline-flex items-center gap-2 cursor-pointer rounded-lg bg-zinc-800 px-4 py-2.5 text-xs font-medium text-amber-300 hover:bg-zinc-700">
                 <Upload className="w-4 h-4" />
                 <span>{uploading ? 'Uploading...' : 'Upload MCUBES Logo'}</span>
@@ -738,7 +787,7 @@ export default function McubesApp() {
                   onChange={async (e) => {
                     if (e.target.files?.[0]) {
                       const url = await uploadAsset(e.target.files[0], 'branding');
-                      if (url) handleSaveSettings({ logo_url: url });
+                      if (url) await handleSaveSettings({ logo_url: url });
                     }
                   }}
                 />
@@ -747,6 +796,13 @@ export default function McubesApp() {
 
             <div>
               <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400 mb-2">UPI Payment QR Code</h3>
+              {settings.qr_code_url && (
+                <img
+                  src={settings.qr_code_url}
+                  alt="QR Preview"
+                  className="w-32 h-32 object-contain rounded-xl bg-white p-2 mb-3"
+                />
+              )}
               <label className="inline-flex items-center gap-2 cursor-pointer rounded-lg bg-zinc-800 px-4 py-2.5 text-xs font-medium text-amber-300 hover:bg-zinc-700">
                 <Upload className="w-4 h-4" />
                 <span>{uploading ? 'Uploading...' : 'Upload UPI QR Image'}</span>
@@ -757,7 +813,7 @@ export default function McubesApp() {
                   onChange={async (e) => {
                     if (e.target.files?.[0]) {
                       const url = await uploadAsset(e.target.files[0], 'qr');
-                      if (url) handleSaveSettings({ qr_code_url: url });
+                      if (url) await handleSaveSettings({ qr_code_url: url });
                     }
                   }}
                 />
@@ -771,8 +827,7 @@ export default function McubesApp() {
               <input
                 value={settings.whatsapp_number}
                 onChange={(e) => setSettings({ ...settings, whatsapp_number: e.target.value })}
-                onBlur={() => handleSaveSettings({ whatsapp_number: settings.whatsapp_number })}
-                placeholder="919876543210"
+                placeholder="919087330715"
                 className="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-sm"
               />
             </div>
@@ -785,9 +840,23 @@ export default function McubesApp() {
                 rows={3}
                 value={settings.payment_note}
                 onChange={(e) => setSettings({ ...settings, payment_note: e.target.value })}
-                onBlur={() => handleSaveSettings({ payment_note: settings.payment_note })}
                 className="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2.5 text-sm"
               />
+            </div>
+
+            <div className="pt-2 flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => handleSaveSettings(settings)}
+                className="rounded-xl bg-amber-400 px-6 py-3 text-xs font-bold uppercase tracking-widest text-black hover:bg-amber-300 transition"
+              >
+                Save All Settings
+              </button>
+              {settingsSaved && (
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4" /> Settings Saved!
+                </span>
+              )}
             </div>
           </div>
         )}
