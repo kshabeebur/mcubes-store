@@ -1,0 +1,9 @@
+{
+  "name": "MCUBES Luxury Perfumes",
+  "short_name": "MCUBES",
+  "description": "Signature Fragrances & Extrait de Parfum",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#d4af37"
+}
